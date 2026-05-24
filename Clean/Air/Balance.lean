@@ -105,41 +105,11 @@ lemma balanceOf_eq_neg_count_of_mult_neg_one_or_zero
 
 /--
 If an interaction list is balanced, then for every pull there must be a corresponding "push",
-where "push" means an interaction with multiplicity ≠ -1.
-
-TODO: the conclusion should be multiplicity ∉ {-1, 0}, then we could generalize our VM
-results to allow for zeroed-out (padded) VM transitions.
+where "push" means an interaction with nonzero multiplicity that is not itself
+a pull. This handles selector-gated or padded rows: zero-multiplicity
+interactions cannot be the only same-message counterpart for an active pull.
 -/
 theorem exists_push_of_pull (interactions : List (Interaction F)) (balance : BalancedInteractions interactions) :
-    ∀ a ∈ interactions, a.mult = -1 → ∃ b ∈ interactions, b.msg = a.msg ∧ b.mult ≠ -1 := by
-  intro a h_mem_a h_pull
-  set msg := a.msg
-  set count : ℕ := interactions.countP (·.msg = msg)
-  have count_lt_ringChar : count < ringChar F ∨ ringChar F = 0 :=
-    count_lt_ringChar_of_balancedInteractions balance
-  replace balance := balance.2 msg
-  -- assuming no such push exists => all interactions with the same message have multiplicity -1
-  -- this leads to a contradiction with the 0 balance + no overflow
-  by_contra! const_minus_one
-  suffices count = 0 by
-    simp only [count, msg, List.countP_eq_zero, decide_eq_true_eq] at this
-    nomatch this a h_mem_a
-  rw [balanceOf_eq_of_const_mult const_minus_one, neg_mul, one_mul, neg_eq_zero] at balance
-  change (count : F) = 0 at balance
-  rcases count_lt_ringChar with count_lt_ringChar | ringChar_zero
-  · simp_all [Lean.Grind.IsCharP.natCast_eq_zero_iff_of_lt _ count_lt_ringChar]
-  · simp_all [CharP.ringChar_zero_iff_CharZero]
-
-/--
-If an interaction list is balanced, then every pull has a same-message
-counterpart with nonzero multiplicity that is not itself a pull.
-
-This strengthens `exists_push_of_pull` for selector-gated or padded rows:
-zero-multiplicity interactions cannot be the only same-message counterpart
-for an active pull.
--/
-theorem exists_nonzero_push_of_pull
-    (interactions : List (Interaction F)) (balance : BalancedInteractions interactions) :
     ∀ a ∈ interactions, a.mult = -1 →
       ∃ b ∈ interactions, b.msg = a.msg ∧ b.mult ≠ -1 ∧ b.mult ≠ 0 := by
   intro a h_mem_a h_pull
@@ -174,6 +144,16 @@ theorem exists_nonzero_push_of_pull
     · simp_all [Lean.Grind.IsCharP.natCast_eq_zero_iff_of_lt _ h_lt]
     · simp_all [CharP.ringChar_zero_iff_CharZero]
   omega
+
+/--
+Compatibility name for callers that want the stronger conclusion explicitly in
+the theorem name.
+-/
+theorem exists_nonzero_push_of_pull
+    (interactions : List (Interaction F)) (balance : BalancedInteractions interactions) :
+    ∀ a ∈ interactions, a.mult = -1 →
+      ∃ b ∈ interactions, b.msg = a.msg ∧ b.mult ≠ -1 ∧ b.mult ≠ 0 :=
+  exists_push_of_pull interactions balance
 
 /- ## Conditions on channels that strengthen the implications of interaction balance. -/
 
@@ -235,7 +215,8 @@ theorem consistent_of_normal (channel : RawChannel F) [channel.Normal] :
   case neg => exact RawChannel.Normal.grts_of_ne_neg_one ⟨ a.msg, a_msg_size ⟩ a.mult data a_mult
   -- if the multiplicity is -1, we get the corresponding push interaction and apply `grts_of_reqs`
   rw [a_mult]
-  have ⟨ b, b_mem, b_msg_eq, b_mult_ne_neg_one ⟩ := exists_push_of_pull interactions balance a a_mem a_mult
+  have ⟨ b, b_mem, b_msg_eq, b_mult_ne_neg_one, _b_mult_ne_zero ⟩ :=
+    exists_push_of_pull interactions balance a a_mem a_mult
   apply RawChannel.Normal.grts_of_reqs ⟨ a.msg, a_msg_size ⟩ b.mult data b_mult_ne_neg_one
   have ⟨ b_channel_eq, b_reqs ⟩ := reqs _ b_mem
   symm at b_channel_eq

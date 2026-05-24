@@ -37,7 +37,7 @@ instance elaborated : ElaboratedCircuit (F p) KeccakState KeccakState where
 lemma fin_foldl_eq_vector_foldl (state : Vector ℕ 25) :
   Fin.foldl 24 (fun state j => keccakRound state roundConstants[j]) state
   = roundConstants.foldl keccakRound state := by
-  simp only [Vector.foldl, roundConstants, Fin.foldl_eq_foldl_finRange]
+  simp only [Vector.foldl, roundConstants, Clean.Fin.foldl_eq_foldl_finRange]
   rw [← Array.foldl_toList, ← List.foldl_map]
   simp [List.finRange]
 
