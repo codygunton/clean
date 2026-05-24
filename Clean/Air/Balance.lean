@@ -81,6 +81,29 @@ lemma balanceOf_eq_of_const_mult' {interactions : List (Interaction F)} {msg : A
   fun constant_mult => balanceOf_eq_of_const_mult (fun i hi _ => constant_mult i hi)
 
 /--
+If all interactions for a message have multiplicity `-1` or `0`, the balance
+of that message is the negative of the number of `-1` interactions.
+-/
+lemma balanceOf_eq_neg_count_of_mult_neg_one_or_zero
+    {interactions : List (Interaction F)} {msg : Array F}
+    (h_mult : ∀ i ∈ interactions, i.msg = msg → i.mult = -1 ∨ i.mult = 0) :
+    balanceOf interactions msg =
+      -↑(interactions.countP (fun i => decide (i.msg = msg) && decide (i.mult = -1))) := by
+  induction interactions with
+  | nil =>
+      simp [balanceOf]
+  | cons i interactions ih =>
+      have h_tail : ∀ j ∈ interactions, j.msg = msg → j.mult = -1 ∨ j.mult = 0 := by
+        intro j hj hmsg
+        exact h_mult j (by simp [hj]) hmsg
+      have ih_tail := ih h_tail
+      by_cases hmsg : i.msg = msg
+      · rcases h_mult i (by simp) hmsg with hneg | hzero
+        · simpa [balanceOf, hmsg, hneg] using ih_tail
+        · simpa [balanceOf, hmsg, hzero] using ih_tail
+      · simpa [balanceOf, hmsg] using ih_tail
+
+/--
 If an interaction list is balanced, then for every pull there must be a corresponding "push",
 where "push" means an interaction with multiplicity ≠ -1.
 
@@ -106,6 +129,51 @@ theorem exists_push_of_pull (interactions : List (Interaction F)) (balance : Bal
   rcases count_lt_ringChar with count_lt_ringChar | ringChar_zero
   · simp_all [Lean.Grind.IsCharP.natCast_eq_zero_iff_of_lt _ count_lt_ringChar]
   · simp_all [CharP.ringChar_zero_iff_CharZero]
+
+/--
+If an interaction list is balanced, then every pull has a same-message
+counterpart with nonzero multiplicity that is not itself a pull.
+
+This strengthens `exists_push_of_pull` for selector-gated or padded rows:
+zero-multiplicity interactions cannot be the only same-message counterpart
+for an active pull.
+-/
+theorem exists_nonzero_push_of_pull
+    (interactions : List (Interaction F)) (balance : BalancedInteractions interactions) :
+    ∀ a ∈ interactions, a.mult = -1 →
+      ∃ b ∈ interactions, b.msg = a.msg ∧ b.mult ≠ -1 ∧ b.mult ≠ 0 := by
+  intro a h_mem_a h_pull
+  set msg := a.msg
+  set negCount : ℕ :=
+    interactions.countP (fun i => decide (i.msg = msg) && decide (i.mult = -1))
+  have negCount_lt_ringChar : negCount < ringChar F ∨ ringChar F = 0 := by
+    have h_count : negCount ≤ interactions.length := by
+      simp only [negCount]
+      exact List.countP_le_length
+    rcases balance.1 with h_lt | h_zero
+    · exact Or.inl (lt_of_le_of_lt h_count h_lt)
+    · exact Or.inr h_zero
+  have negCount_pos : 0 < negCount := by
+    by_contra! h_zero
+    have h_zero_eq : negCount = 0 := by omega
+    have h_zero' := h_zero_eq
+    simp only [negCount, List.countP_eq_zero, Bool.and_eq_true, decide_eq_true_eq] at h_zero'
+    exact h_zero' a h_mem_a ⟨by simp [msg], h_pull⟩
+  replace h_balance := balance.2 msg
+  by_contra! h_no_nonzero_push
+  have h_mult :
+      ∀ i ∈ interactions, i.msg = msg → i.mult = -1 ∨ i.mult = 0 := by
+    intro i hi hmsg
+    by_cases hneg : i.mult = -1
+    · exact Or.inl hneg
+    · exact Or.inr (h_no_nonzero_push i hi hmsg hneg)
+  rw [balanceOf_eq_neg_count_of_mult_neg_one_or_zero h_mult, neg_eq_zero] at h_balance
+  change (negCount : F) = 0 at h_balance
+  have negCount_eq_zero : negCount = 0 := by
+    rcases negCount_lt_ringChar with h_lt | h_zero
+    · simp_all [Lean.Grind.IsCharP.natCast_eq_zero_iff_of_lt _ h_lt]
+    · simp_all [CharP.ringChar_zero_iff_CharZero]
+  omega
 
 /- ## Conditions on channels that strengthen the implications of interaction balance. -/
 
