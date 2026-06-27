@@ -231,7 +231,7 @@ example (input : Var fieldTriple (F p)) :
 
 def fibonacciVm : VmTables (F p) fieldTriple where
   channel := FibonacciChannel
-  tables := [⟨ fib8 ⟩]
+  tables := [{ circuit := fib8 }]
   verifier := fibonacciVerifier
   verifier_length_zero := by simp [circuit_norm, fibonacciVerifier]
   tables_channel := by simp [circuit_norm, fib8]
@@ -241,10 +241,10 @@ def fibonacciVm : VmTables (F p) fieldTriple where
     exact ⟨ 0, rfl, rfl ⟩
 
 def fibonacciEnsemble := SoundEnsemble.empty (F p) fieldTriple
-  |>.addTable ⟨ pushBytes ⟩
+  |>.addTable { circuit := pushBytes }
     (by simp [circuit_norm, pushBytes]) (by simp [circuit_norm, pushBytes])
   |>.addFinishedChannel BytesChannel.toRaw
-  |>.addTable ⟨ add8 ⟩
+  |>.addTable { circuit := add8 }
     (by simp [circuit_norm, add8]) (by simp [circuit_norm, add8])
   |>.addFinishedChannel Add8Channel.toRaw
   |>.addVm fibonacciVm
@@ -299,5 +299,5 @@ def falseCircuit : GeneralFormalCircuit (F p) unit unit where
 
 def falseEnsemble := SoundEnsemble.empty (F p) unit
   |>.addFinishedChannel FalseChannel.toRaw
-  |>.addTable ⟨ falseCircuit ⟩
+  |>.addTable { circuit := falseCircuit }
     (by simp [circuit_norm, falseCircuit]) (by simp [circuit_norm, falseCircuit])

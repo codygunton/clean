@@ -13,6 +13,9 @@ structure Component (F : Type) [Field F] where
   {Input : TypeMap} {Output : TypeMap}
   [provableInput : ProvableType Input] [provableOutput : ProvableType Output]
   circuit : GeneralFormalCircuit F Input Output
+  /-- An optional adjacent-row (transition) constraint relating the input of one row to the
+  input of the next. Defaults to the trivial `True`, so single-row components are unaffected. -/
+  transition : Input F → Input F → Prop := fun _ _ => True
 
 instance (t: Component F) : ProvableType t.Input := t.provableInput
 instance (t: Component F) : ProvableType t.Output := t.provableOutput
@@ -170,6 +173,13 @@ def channelsWithRequirements (table : Table F) : List (RawChannel F) :=
 def Constraints (table : Table F) : Prop :=
   ∀ row ∈ table.table,
     table.component.operations.ConstraintsHold (table.environment row)
+
+/-- The component's adjacent-row transition holds on every consecutive row pair. -/
+def TransitionConstraints (table : Table F) : Prop :=
+  ∀ i : ℕ, (h : i + 1 < table.table.length) →
+    table.component.transition
+      (table.component.rowInput (table.environment (table.table[i]'(by omega))))
+      (table.component.rowInput (table.environment (table.table[i+1]'h)))
 
 def Assumptions (table : Table F) : Prop :=
   ∀ row ∈ table.table,

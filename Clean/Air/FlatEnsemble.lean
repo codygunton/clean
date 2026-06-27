@@ -26,11 +26,11 @@ structure EnsembleWitness (ens : Ensemble F PublicIO) where
 
 /-- it's convenient to define a `Table` for the verifier, to treat them in a unified way -/
 def Ensemble.verifierTable (ens : Ensemble F PublicIO) : Component F :=
-  ⟨ ens.verifier ⟩
+  { circuit := ens.verifier }
 
 /-- it's convenient to define a `Table` for the verifier, to treat them in a unified way -/
 def EnsembleWitness.verifierTable {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Table F where
-  component := ⟨ ens.verifier ⟩
+  component := { circuit := ens.verifier }
   width := size PublicIO
   -- it's important that this has one row, which contains the input,
   -- since we want to "run" the verifier once to produce interactions,
@@ -62,7 +62,7 @@ def empty (F : Type) [Field F] (PublicIO : TypeMap) [ProvableType PublicIO] :
 @[circuit_norm] lemma empty_verifier :
   (empty F PublicIO).verifier = .empty F PublicIO := rfl
 @[circuit_norm] lemma empty_allTables :
-  (empty F PublicIO).allTables = [⟨ .empty F PublicIO ⟩] := rfl
+  (empty F PublicIO).allTables = [{ circuit := .empty F PublicIO }] := rfl
 
 lemma size_verifier {ens : Ensemble F PublicIO} :
     ens.verifier.size = size PublicIO := by
@@ -209,6 +209,9 @@ lemma mem_allTables_component_of_mem_allTables {witness : EnsembleWitness ens} {
 
 def Constraints {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Prop :=
   ∀ table ∈ witness.allTables, table.Constraints
+
+def TransitionConstraints {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Prop :=
+  ∀ table ∈ witness.allTables, table.TransitionConstraints
 
 def Assumptions {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Prop :=
   ∀ table ∈ witness.allTables, table.Assumptions
