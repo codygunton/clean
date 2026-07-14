@@ -4,6 +4,43 @@ namespace Air.Flat
 variable {F : Type} [Field F]
 variable {Input Output : TypeMap} [ProvableType Input] [ProvableType Output]
 
+/-- Component-owned indexed fixed columns. `layout` selects either a raw witness
+cell or a periodic fixed cell for every effective table-row position. -/
+structure IndexedFixedColumns (F : Type) [Field F] (rawWidth : Nat) where
+  capacity : Nat
+  capacity_pos : 0 < capacity
+  effectiveWidth : Nat
+  fixedWidth : Nat
+  layout : Fin effectiveWidth → Sum (Fin rawWidth) (Fin fixedWidth)
+  values : Fin fixedWidth → Fin capacity → F
+
+namespace IndexedFixedColumns
+variable {rawWidth : Nat}
+
+/-- The physical fixed-column value at `row`, with the upstream AIR's periodic
+row semantics. Invalid fixed-slot requests are zero so the accessor is total. -/
+def fixedAt (columns : IndexedFixedColumns F rawWidth) (slot row : Nat) : F :=
+  if h_slot : slot < columns.fixedWidth then
+    columns.values ⟨slot, h_slot⟩
+      ⟨row % columns.capacity, Nat.mod_lt _ columns.capacity_pos⟩
+  else
+    0
+
+/-- Combine one raw witness row with the component's indexed fixed columns. -/
+def materialize (columns : IndexedFixedColumns F rawWidth) (row : Nat)
+    (raw : Array F) : Array F :=
+  Array.ofFn fun output =>
+    match columns.layout output with
+    | .inl input => raw.getD input.val 0
+    | .inr fixed => columns.fixedAt fixed.val row
+
+@[simp] theorem materialize_size (columns : IndexedFixedColumns F rawWidth)
+    (row : Nat) (raw : Array F) :
+    (columns.materialize row raw).size = columns.effectiveWidth :=
+  Array.size_ofFn
+
+end IndexedFixedColumns
+
 /--
 A flat AIR component: one circuit whose constraints are checked independently on each row.
 There are no direct adjacent-row constraints; communication with other rows/components is
@@ -13,9 +50,13 @@ structure Component (F : Type) [Field F] where
   {Input : TypeMap} {Output : TypeMap}
   [provableInput : ProvableType Input] [provableOutput : ProvableType Output]
   circuit : GeneralFormalCircuit F Input Output
-  /-- An optional adjacent-row (transition) constraint relating the input of one row to the
-  input of the next. Defaults to the trivial `True`, so single-row components are unaffected. -/
-  transition : Input F → Input F → Prop := fun _ _ => True
+  /-- Width of raw witness rows before component-owned fixed columns are materialized. -/
+  rawWidth : Nat := circuit.size
+  /-- Optional physical fixed columns materialized into every effective table row. -/
+  fixedColumns : Option (IndexedFixedColumns F rawWidth) := none
+  /-- An optional transition at the current row index, with the predecessor and current
+  effective environments. The first row receives itself as predecessor. -/
+  transition : Nat → Environment F → Environment F → Prop := fun _ _ _ => True
 
 instance (t: Component F) : ProvableType t.Input := t.provableInput
 instance (t: Component F) : ProvableType t.Output := t.provableOutput
@@ -152,28 +193,71 @@ end Component
 /-- Concrete rows and prover data for one flat AIR component. -/
 structure Table (F : Type) [Field F] where
   component : Component F
-  width : ℕ
-  table : List (Array F)
+  /-- Raw witness rows before component-owned fixed data is materialized. -/
+  rawRows : List (Array F)
   data : ProverData F
-  uniform_width : ∀ row ∈ table, row.size = width
+  raw_uniform_width : ∀ row ∈ rawRows, row.size = component.rawWidth
+  /-- A bounded fixed schema applies only to a prefix no longer than its physical domain.
+  This carrier invariant is consumed by the facility, not supplied as a semantic certificate. -/
+  fixed_domain : ∀ columns, component.fixedColumns = some columns → rawRows.length ≤ columns.capacity
 
 namespace Table
-variable {table : Table F} {channel : RawChannel F}
+def fixedAt (table : Table F) (slot row : Nat) : F :=
+  match table.component.fixedColumns with
+  | none => 0
+  | some columns => columns.fixedAt slot row
 
-abbrev length (t : Table F) : ℕ := t.table.length
+def materializeRow (table : Table F) (index : Nat) (raw : Array F) : Array F :=
+  match table.component.fixedColumns with
+  | none => raw
+  | some columns => columns.materialize index raw
+
+/-- Effective rows are definitionally materialized from the component-owned schema. -/
+def table (t : Table F) : List (Array F) :=
+  match t.component.fixedColumns with
+  | none => t.rawRows
+  | some columns => t.rawRows.mapIdx fun index raw => columns.materialize index raw
+
+@[simp] theorem table_length (t : Table F) : t.table.length = t.rawRows.length :=
+  by
+    cases h : t.component.fixedColumns <;> simp [table, h]
+
+abbrev length (t : Table F) : ℕ := t.rawRows.length
+
+@[simp] theorem fixedAt_of_fixedColumns (t : Table F)
+    (columns : IndexedFixedColumns F t.component.rawWidth)
+    (h_columns : t.component.fixedColumns = some columns) (slot row : Nat) :
+    t.fixedAt slot row = columns.fixedAt slot row := by
+  simp [fixedAt, h_columns]
+
+/-- Every materialized row of a bounded fixed schema is within its physical domain. -/
+theorem index_lt_fixed_capacity (t : Table F)
+    (columns : IndexedFixedColumns F t.component.rawWidth)
+    (h_columns : t.component.fixedColumns = some columns)
+    (index : Fin t.length) : index.val < columns.capacity :=
+  lt_of_lt_of_le index.isLt (t.fixed_domain columns h_columns)
 
 def environment (table : Table F) (row : Array F) :=
   Environment.fromArray row table.data
 
+/-- The semantic environment at one effective table row. -/
+def environmentAt (table : Table F) (index : Fin table.length) : Environment F :=
+  table.environment (table.table.get ⟨index.val, by
+    simpa only [table_length] using index.isLt⟩)
+
+/-- The predecessor environment at a transition row; row zero is saturated to itself. -/
+def previousEnvironment (table : Table F) (index : Fin table.length) : Environment F :=
+  table.environmentAt ⟨index.val - 1, by omega⟩
+
 theorem ext_iff {table1 table2 : Table F} :
     table1 = table2 ↔
-    table1.component = table2.component ∧
-    table1.width = table2.width ∧
-    table1.table = table2.table ∧
-    table1.data = table2.data := by
+    table1.component = table2.component ∧ table1.rawRows = table2.rawRows ∧
+      table1.data = table2.data := by
   cases table1
   cases table2
   simp only [mk.injEq]
+
+variable {table : Table F} {channel : RawChannel F}
 
 @[circuit_norm]
 def channelsWithGuarantees (table : Table F) : List (RawChannel F) :=
@@ -187,12 +271,12 @@ def Constraints (table : Table F) : Prop :=
   ∀ row ∈ table.table,
     table.component.operations.ConstraintsHold (table.environment row)
 
-/-- The component's adjacent-row transition holds on every consecutive row pair. -/
+/-- The component transition holds at every table row. It receives the predecessor and current
+effective environments, with row zero saturated to itself. -/
 def TransitionConstraints (table : Table F) : Prop :=
-  ∀ i : ℕ, (h : i + 1 < table.table.length) →
-    table.component.transition
-      (table.component.rowInput (table.environment (table.table[i]'(by omega))))
-      (table.component.rowInput (table.environment (table.table[i+1]'h)))
+  ∀ index : Fin table.length,
+    table.component.transition index.val
+      (table.previousEnvironment index) (table.environmentAt index)
 
 def Assumptions (table : Table F) : Prop :=
   ∀ row ∈ table.table,

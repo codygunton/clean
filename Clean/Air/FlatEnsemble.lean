@@ -26,18 +26,20 @@ structure EnsembleWitness (ens : Ensemble F PublicIO) where
 
 /-- it's convenient to define a `Table` for the verifier, to treat them in a unified way -/
 def Ensemble.verifierTable (ens : Ensemble F PublicIO) : Component F :=
-  { circuit := ens.verifier }
+  { circuit := ens.verifier, rawWidth := size PublicIO }
 
 /-- it's convenient to define a `Table` for the verifier, to treat them in a unified way -/
 def EnsembleWitness.verifierTable {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Table F where
-  component := { circuit := ens.verifier }
-  width := size PublicIO
+  component := { circuit := ens.verifier, rawWidth := size PublicIO }
   -- it's important that this has one row, which contains the input,
   -- since we want to "run" the verifier once to produce interactions,
   -- and so that constraints etc are actually enforced
-  table := [witness.publicInput |> toElements |>.toArray]
+  rawRows := [witness.publicInput |> toElements |>.toArray]
   data := witness.data
-  uniform_width := by simp
+  raw_uniform_width := by simp
+  fixed_domain := by
+    intro columns h_columns
+    simp at h_columns
 
 @[circuit_norm]
 lemma List.flatMap_subset_iff {α β : Type*} {f : α → List β} {l₁ : List α} {l₂ : List β} :
@@ -184,7 +186,8 @@ lemma forall_mem_allTables_iff (witness : EnsembleWitness ens)
 @[circuit_norm] lemma verifierTable_component (witness : EnsembleWitness ens) :
   witness.verifierTable.component = ens.verifierTable := rfl
 @[circuit_norm] lemma verifierTable_table (witness : EnsembleWitness ens) :
-  witness.verifierTable.table = [witness.publicInput |> toElements |>.toArray] := rfl
+  witness.verifierTable.table = [witness.publicInput |> toElements |>.toArray] := by
+  rfl
 
 @[circuit_norm]
 lemma tables_map_component (witness : EnsembleWitness ens) :
@@ -258,13 +261,13 @@ lemma channel_eq_of_mem_interactionsWith {witness : EnsembleWitness ens}
 lemma verifierTable_forall {witness : EnsembleWitness ens}
       {motive : Array F → Prop} :
     (∀ row ∈ witness.verifierTable.table, motive row) ↔ motive (toElements witness.publicInput).toArray := by
-  simp [verifierTable]
+  simp [verifierTable, Table.table]
 
 @[circuit_norm]
 lemma verifierTable_flatMap {witness : EnsembleWitness ens}
       {α : Type*} {f : Array F → List α} :
     witness.verifierTable.table.flatMap f = f (toElements witness.publicInput).toArray := by
-  simp [verifierTable]
+  simp [verifierTable, Table.table]
 
 @[circuit_norm]
 lemma verifierTable_environment {witness : EnsembleWitness ens} {publicInput : PublicIO F} :
