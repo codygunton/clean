@@ -216,6 +216,12 @@ def Constraints {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Pr
 def TransitionConstraints {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Prop :=
   ∀ table ∈ witness.allTables, table.TransitionConstraints
 
+/-- All component-owned cyclic-successor transitions hold. This is separate from the existing
+predecessor/current `TransitionConstraints` surface so D1 consumers remain unchanged. -/
+def CyclicSuccessorTransitionConstraints {ens : Ensemble F PublicIO}
+    (witness : EnsembleWitness ens) : Prop :=
+  ∀ table ∈ witness.allTables, table.CyclicSuccessorTransitionConstraints
+
 def Assumptions {ens : Ensemble F PublicIO} (witness : EnsembleWitness ens) : Prop :=
   ∀ table ∈ witness.allTables, table.Assumptions
 

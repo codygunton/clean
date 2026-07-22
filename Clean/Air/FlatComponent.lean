@@ -57,6 +57,9 @@ structure Component (F : Type) [Field F] where
   /-- An optional transition at the current row index, with the predecessor and current
   effective environments. The first row receives itself as predecessor. -/
   transition : Nat → Environment F → Environment F → Prop := fun _ _ _ => True
+  /-- An optional cyclic transition at the current row index, with the current and successor
+  effective environments. The successor of the final effective row is definitionally row zero. -/
+  cyclicSuccessorTransition : Nat → Environment F → Environment F → Prop := fun _ _ _ => True
 
 instance (t: Component F) : ProvableType t.Input := t.provableInput
 instance (t: Component F) : ProvableType t.Output := t.provableOutput
@@ -236,6 +239,20 @@ def environmentAt (table : Table F) (index : Fin table.length) : Environment F :
 def previousEnvironment (table : Table F) (index : Fin table.length) : Environment F :=
   table.environmentAt ⟨index.val - 1, by omega⟩
 
+/-- The canonical cyclic successor of an effective table-row index. Because the index itself
+proves the table is nonempty, successor indexing is total and the final row wraps to row zero. -/
+def successorIndex (table : Table F) (index : Fin table.length) : Fin table.length :=
+  ⟨(index.val + 1) % table.length, Nat.mod_lt _ (Nat.zero_lt_of_lt index.isLt)⟩
+
+/-- The effective successor environment for an indexed cyclic transition. -/
+def successorEnvironment (table : Table F) (index : Fin table.length) : Environment F :=
+  table.environmentAt (table.successorIndex index)
+
+/-- The final effective row's intrinsic cyclic successor is row zero. -/
+theorem successorIndex_last (table : Table F) (h_length : 0 < table.length) :
+    (table.successorIndex ⟨table.length - 1, by omega⟩).val = 0 := by
+  simp [successorIndex, Nat.sub_add_cancel h_length]
+
 theorem ext_iff {table1 table2 : Table F} :
     table1 = table2 ↔
     table1.component = table2.component ∧ table1.rawRows = table2.rawRows ∧
@@ -264,6 +281,13 @@ def TransitionConstraints (table : Table F) : Prop :=
   ∀ index : Fin table.length,
     table.component.transition index.val
       (table.previousEnvironment index) (table.environmentAt index)
+
+/-- The component's cyclic-successor transition holds at every effective table row. The successor
+of the final row is selected intrinsically from the materialized table as row zero. -/
+def CyclicSuccessorTransitionConstraints (table : Table F) : Prop :=
+  ∀ index : Fin table.length,
+    table.component.cyclicSuccessorTransition index.val
+      (table.environmentAt index) (table.successorEnvironment index)
 
 def Assumptions (table : Table F) : Prop :=
   ∀ row ∈ table.table,
