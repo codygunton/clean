@@ -77,11 +77,11 @@ def rowInputVar (component : Component F): Var component.Input F :=
 
 @[circuit_norm]
 lemma rowOffset_mk (circuit : GeneralFormalCircuit F Input Output) :
-  (⟨ circuit ⟩ : Component F).rowOffset = size Input := rfl
+  (({ circuit } : Component F)).rowOffset = size Input := rfl
 
 @[circuit_norm]
 lemma rowInputVar_mk (circuit : GeneralFormalCircuit F Input Output) :
-  (⟨ circuit ⟩ : Component F).rowInputVar = varFromOffset Input 0 := rfl
+  (({ circuit } : Component F)).rowInputVar = varFromOffset Input 0 := rfl
 
 /-- first `size Input` elements of the environment are the input -/
 @[circuit_norm]
@@ -99,7 +99,7 @@ def rowOperations (component : Component F) : Operations F :=
 
 @[circuit_norm]
 lemma rowOperations_mk (circuit : GeneralFormalCircuit F Input Output) :
-  (⟨ circuit ⟩ : Component F).rowOperations =
+  (({ circuit } : Component F)).rowOperations =
     (circuit.main (varFromOffset Input 0)).operations (size Input) := rfl
 
 def Spec (component : Component F) (row : Environment F) : Prop :=
